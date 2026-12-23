@@ -22,10 +22,10 @@ Columns: `id,distance_km,available`. See `data/sample_drivers.csv`.
 ## Build and run (from the project root)
     g++ -O2 -std=c++17 data_scripts/generate_data.cpp -o gen
     ./gen
-    g++ -O2 -std=c++17 src/main.cpp -o ridepulse
+    g++ -O2 -std=c++17 src/main.cpp -o ridepulse -lpsapi
     ./ridepulse
 
-On Windows use `gen.exe` and `ridepulse.exe`. Menu option 6 runs the benchmark and writes `results.csv`.
+`-lpsapi` is for Windows only (leave it out on Linux). On Windows use `gen.exe` and `ridepulse.exe`. Menu option 6 runs the benchmark and writes `results.csv`.
 
 ## Benchmark summary (N = 100,000, times in ms)
 Workload: 9,000 search/update operations and 1,000 dispatches. Intel i5-8250U, 8 GB RAM, Windows 11.
