@@ -3,6 +3,12 @@
 #include <string>
 #include <cstdlib>
 #include <chrono>
+#ifdef _WIN32
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <psapi.h>          // GetProcessMemoryInfo (compile with -lpsapi)
+#endif
 using namespace std;
 
 // ================= PART 1: NODES =================
@@ -277,17 +283,83 @@ void loadData(int n, lnode*& head, node*& bst, node*& avl,
     delete[] av;
 }
 
-// ================= PART 6: BENCHMARK =================
-void report(ofstream& csv, string name, int n, double ins, double srch, double disp,
-            double mb, long long check) {
-    cout << name << " N=" << n << " insert=" << ins << " search=" << srch
-         << " dispatch=" << disp << " ms  memory=" << mb << " MB  check=" << check << "\n";
-    csv << name << ',' << n << ',' << ins << ',' << srch << ',' << disp << ',' << mb << '\n';
+// ================= PART 6: PEAK RAM =================
+// is process ne ab tak sab se zyada kitni RAM li (MB)
+double peakRamMB() {
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS pmc;
+    if (!GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc))) return -1;
+    return pmc.PeakWorkingSetSize / (1024.0 * 1024.0);
+#else
+    ifstream status("/proc/self/status");   // Linux
+    string word;
+    while (status >> word)
+        if (word == "VmHWM:") { double kb; status >> kb; return kb / 1024.0; }
+    return -1;
+#endif
 }
 
-void benchmark() {
+// alag process mein sirf EK structure banti hai, is liye peak sirf usi ka hota hai
+int measureMemory(string name, int n) {
+    double base = peakRamMB();              // khali program ki RAM
+    ifstream in("data/drivers_" + to_string(n) + ".csv");
+    string heading;
+    if (!getline(in, heading)) return 1;
+
+    lnode* head = nullptr;
+    node* root = nullptr;
+    int id, av;
+    double km;
+    char comma;
+    int count = 0;
+    while (in >> id >> comma >> km >> comma >> av) {   // temporary arrays nahi
+        if (name == "LinkedList") head = insertList(head, id, km, av);
+        else if (name == "BST") root = insertBST(root, id, km, av);
+        else root = insertAVL(root, id, km, av);
+        count++;
+    }
+    if (count != n) return 1;
+
+    node* best = nullptr;                   // ek dispatch (recursion stack bhi shamil)
+    if (name == "LinkedList") nearestList(head);
+    else nearest(root, best);
+
+    double peak = peakRamMB();
+    ofstream out("mem_tmp.txt");
+    out << peak << ' ' << peak - base << '\n';
+    clearList(head);
+    deleteTree(root);
+    return 0;
+}
+
+// program khud ko dobara chalata hai aur child ka result parhta hai
+bool runMemory(const string& exe, const string& name, int n, double& peak, double& extra) {
+    remove("mem_tmp.txt");
+    string cmd = "\"" + exe + "\" mem " + name + " " + to_string(n);
+    if (system(cmd.c_str()) != 0) return false;
+    ifstream in("mem_tmp.txt");
+    bool ok = static_cast<bool>(in >> peak >> extra);
+    in.close();
+    remove("mem_tmp.txt");
+    return ok;
+}
+
+// ================= PART 7: BENCHMARK =================
+void report(ofstream& csv, string name, int n, double ins, double srch, double disp,
+            double mb, long long check, const string& exe) {
+    double peak = -1, extra = -1;           // -1 = measure nahi ho saka
+    if (!runMemory(exe, name, n, peak, extra))
+        cout << "Peak RAM measure nahi hui: " << name << " N=" << n << "\n";
+    cout << name << " N=" << n << " insert=" << ins << " search=" << srch
+         << " dispatch=" << disp << " ms  node_memory=" << mb << " MB  peak_ram=" << peak
+         << " MB  structure_ram=" << extra << " MB  check=" << check << "\n";
+    csv << name << ',' << n << ',' << ins << ',' << srch << ',' << disp << ',' << mb
+        << ',' << peak << ',' << extra << '\n';
+}
+
+void benchmark(const string& exe) {
     ofstream csv("results.csv");
-    csv << "structure,N,insert_ms,search_update_ms,dispatch_ms,memory_mb\n";
+    csv << "structure,N,insert_ms,search_update_ms,dispatch_ms,node_memory_mb,peak_ram_mb,structure_ram_mb\n";
     int sizes[4] = {10000, 25000, 50000, 100000};
 
     for (int s = 0; s < 4; s++) {
@@ -321,7 +393,7 @@ void benchmark() {
             if (d != nullptr) { d->available = false; check += d->info; }
         }
         report(csv, "LinkedList", n, listMs, srch, msSince(start),
-               n * sizeof(lnode) / (1024.0 * 1024.0), check);
+               n * sizeof(lnode) / (1024.0 * 1024.0), check, exe);
 
         // ----- BST (t = 0) aur AVL (t = 1) -----
         for (int t = 0; t < 2; t++) {
@@ -343,7 +415,7 @@ void benchmark() {
                 if (d != nullptr) { d->available = false; check += d->info; }
             }
             report(csv, t == 0 ? "BST" : "AVL", n, t == 0 ? bstMs : avlMs, srch, msSince(start),
-                   n * sizeof(node) / (1024.0 * 1024.0), check);
+                   n * sizeof(node) / (1024.0 * 1024.0), check, exe);
         }
 
         delete[] keys;
@@ -354,8 +426,11 @@ void benchmark() {
     cout << "Saved: results.csv\n";
 }
 
-// ================= PART 7: MAIN =================
-int main() {
+// ================= PART 8: MAIN =================
+int main(int argc, char* argv[]) {
+    if (argc == 4 && string(argv[1]) == "mem")      // memory wala child process
+        return measureMemory(argv[2], atoi(argv[3]));
+
     lnode* head = nullptr;
     node* bst = nullptr;
     node* avl = nullptr;
@@ -414,7 +489,7 @@ int main() {
             avl = deleteAVL(avl, key);
             cout << "Deleted\n";
         }
-        else if (choice == 6) benchmark();
+        else if (choice == 6) benchmark(argv[0]);
         else cout << "Invalid choice\n";
     }
     clearList(head);
