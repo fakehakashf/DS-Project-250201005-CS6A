@@ -37,4 +37,4 @@ Workload: 9,000 search/update operations and 1,000 dispatches. Intel i5-8250U, 8
 | AVL | 38.8 | 1.5 | 2403.2 | 2443.4 | 3.81 |
 
 AVL has the lowest total and the Linked List the highest for this workload. `nearest()` is O(n) in all three.
-Memory is calculated as node size x node count. Full report: `report/RidePulse_Report.pdf`.
+Memory is calculated as node size x node count. Full report: "report/RidePulse_Report.pdf".
