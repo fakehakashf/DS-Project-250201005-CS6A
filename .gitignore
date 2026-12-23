@@ -1,0 +1,13 @@
+# compiled binaries
+*.exe
+*.o
+*.out
+/gen
+/ridepulse
+__pycache__/
+
+# generated datasets (recreate with data_scripts/generate_data.cpp)
+data/drivers_*.csv
+
+# local benchmark output (submitted copy is in benchmarks/)
+/results.csv
